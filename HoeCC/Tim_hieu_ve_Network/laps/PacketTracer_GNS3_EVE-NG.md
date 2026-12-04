@@ -266,3 +266,339 @@ Switch# show mac address-table
 
 Bảng MAC cho thấy switch đã học được địa chỉ MAC của PC0 (cổng Fa0/1), PC1 (cổng Fa0/2) và R1 (cổng Gig0/1).
 
+### 2.3 Lab 2: Định tuyến tĩnh (static route) giữa 2 mạng LAN
+
+#### Mục tiêu
+
+- Mở rộng mô hình Lab 1 thành 2 mạng LAN nối với nhau qua 2 router.
+- Hiểu bảng định tuyến (routing table) của router: router tự biết những mạng nào, không biết những mạng nào.
+- Cấu hình **static route** để 2 mạng LAN liên lạc được với nhau.
+- Hiểu vì sao định tuyến phải được cấu hình **cả 2 chiều**.
+- Sử dụng `ping`, `tracert` và trường **TTL** để kiểm tra đường đi của gói tin.
+
+#### Sơ đồ mạng
+
+![Sơ đồ mạng Lab 2](images/lab2-topology.png)
+
+```
+ LAN 1: 192.168.1.0/24                 10.0.0.0/30                  LAN 2: 192.168.2.0/24
+
+ PC0 ─┐                        G0/0/1          G0/0/1                         ┌─ PC2
+      Switch0 ── G0/0/0 [R1] ─────────────────────────── [R2] G0/0/0 ── Switch1
+ PC1 ─┘                    .1                          .2                     └─ PC3
+```
+
+**Thiết bị sử dụng:**
+
+| Thiết bị | Model | Số lượng |
+|---|---|---|
+| Router | PT8200 | 2 (R1, R2) |
+| Switch | Cisco 2960-24TT | 2 (Switch0, Switch1) |
+| PC | PC-PT | 4 (PC0 – PC3) |
+
+**Kết nối:**
+
+| Thiết bị A | Cổng A | Thiết bị B | Cổng B | Loại cáp |
+|---|---|---|---|---|
+| PC0 | FastEthernet0 | Switch0 | FastEthernet0/1 | Straight-Through |
+| PC1 | FastEthernet0 | Switch0 | FastEthernet0/2 | Straight-Through |
+| R1 | GigabitEthernet0/0/0 | Switch0 | GigabitEthernet0/1 | Straight-Through |
+| R1 | GigabitEthernet0/0/1 | R2 | GigabitEthernet0/0/1 | **Cross-Over** |
+| R2 | GigabitEthernet0/0/0 | Switch1 | GigabitEthernet0/1 | Straight-Through |
+| PC2 | FastEthernet0 | Switch1 | FastEthernet0/1 | Straight-Through |
+| PC3 | FastEthernet0 | Switch1 | FastEthernet0/2 | Straight-Through |
+
+Kết nối giữa 2 router (hai thiết bị cùng loại) dùng cáp **chéo (Cross-Over)**.
+
+#### Bảng địa chỉ IP
+
+| Thiết bị | Cổng | Địa chỉ IP | Subnet mask | Default gateway |
+|---|---|---|---|---|
+| R1 | G0/0/0 | 192.168.1.1 | 255.255.255.0 | — |
+| R1 | G0/0/1 | 10.0.0.1 | 255.255.255.252 | — |
+| R2 | G0/0/0 | 192.168.2.1 | 255.255.255.0 | — |
+| R2 | G0/0/1 | 10.0.0.2 | 255.255.255.252 | — |
+| PC0 | Fa0 | 192.168.1.10 | 255.255.255.0 | 192.168.1.1 |
+| PC1 | Fa0 | 192.168.1.11 | 255.255.255.0 | 192.168.1.1 |
+| PC2 | Fa0 | 192.168.2.10 | 255.255.255.0 | 192.168.2.1 |
+| PC3 | Fa0 | 192.168.2.11 | 255.255.255.0 | 192.168.2.1 |
+
+Mạng nối giữa 2 router dùng prefix **/30** (mask `255.255.255.252`): mạng `10.0.0.0/30` chỉ có 2 địa chỉ dùng được là `10.0.0.1` và `10.0.0.2`, vừa đủ cho 2 đầu của một đường nối điểm – điểm, không lãng phí địa chỉ.
+
+#### Bước 1: Dựng mô hình
+
+Mở file Lab 1, chọn **File → Save As** và lưu thành `lab2-static-route.pkt` để giữ nguyên phần LAN 1 đã cấu hình. Thêm R2, Switch1, PC2, PC3 và nối dây theo bảng kết nối.
+
+#### Bước 2: Cấu hình R2
+
+```
+Router> enable
+Router# configure terminal
+Router(config)# hostname R2
+
+R2(config)# interface GigabitEthernet0/0/0
+R2(config-if)# ip address 192.168.2.1 255.255.255.0
+R2(config-if)# no shutdown
+R2(config-if)# exit
+
+R2(config)# interface GigabitEthernet0/0/1
+R2(config-if)# ip address 10.0.0.2 255.255.255.252
+R2(config-if)# no shutdown
+R2(config-if)# exit
+
+R2(config)# enable secret cisco123
+R2(config)# line console 0
+R2(config-line)# password cisco
+R2(config-line)# login
+R2(config-line)# exit
+R2(config)# end
+R2# write memory
+```
+
+#### Bước 3: Thêm cổng nối sang R2 trên R1
+
+```
+R1# configure terminal
+R1(config)# interface GigabitEthernet0/0/1
+R1(config-if)# ip address 10.0.0.1 255.255.255.252
+R1(config-if)# no shutdown
+R1(config-if)# end
+R1# write memory
+```
+
+#### Bước 4: Cấu hình IP cho PC2, PC3
+
+Cấu hình tĩnh theo bảng địa chỉ IP, default gateway là `192.168.2.1` (cổng G0/0/0 của R2).
+
+#### Bước 5: Kiểm tra khi chưa có static route
+
+**Ping từ PC0 tới PC2:**
+
+```
+C:\> ping 192.168.2.10
+
+Reply from 192.168.1.1: Destination host unreachable.
+Reply from 192.168.1.1: Destination host unreachable.
+Reply from 192.168.1.1: Destination host unreachable.
+Reply from 192.168.1.1: Destination host unreachable.
+
+Ping statistics for 192.168.2.10:
+    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),
+```
+
+![Ping thất bại khi chưa có static route](images/lab2-ping-fail.png)
+
+Thông báo lỗi được gửi về từ **192.168.1.1**, tức là từ R1, không phải từ PC2. Điều này cho thấy gói tin đã tới được gateway R1 nhưng **R1 không biết đường tới mạng 192.168.2.0** nên bỏ gói và gửi thông báo ICMP *Destination unreachable* về cho PC0.
+
+**Bảng định tuyến của R1:**
+
+```
+R1# show ip route
+Codes: C - connected, S - static, I - IGRP, R - RIP, M - mobile, B - BGP
+       ...
+
+Gateway of last resort is not set
+
+     10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks
+C       10.0.0.0/30 is directly connected, GigabitEthernet0/0/1
+L       10.0.0.1/32 is directly connected, GigabitEthernet0/0/1
+     192.168.1.0/24 is variably subnetted, 2 subnets, 2 masks
+C       192.168.1.0/24 is directly connected, GigabitEthernet0/0/0
+L       192.168.1.1/32 is directly connected, GigabitEthernet0/0/0
+```
+
+![Bảng định tuyến R1 trước khi có static route](images/lab2-r1-route-before.png)
+
+**Cách đọc bảng định tuyến:**
+
+| Thành phần | Ý nghĩa |
+|---|---|
+| `Codes: ...` | Bảng chú thích ký hiệu. Chữ cái đầu mỗi route cho biết router học được route đó bằng cách nào |
+| `C` (connected) | Mạng **nối trực tiếp** với một cổng của router. Router tự biết khi cổng có IP và ở trạng thái up |
+| `L` (local) | Chính **địa chỉ IP của cổng** router (prefix /32) |
+| `S` (static) | Route do người quản trị **cấu hình thủ công** |
+| `Gateway of last resort is not set` | Chưa có default route. Gói tin tới mạng không có trong bảng sẽ bị bỏ |
+| `... is variably subnetted, 2 subnets, 2 masks` | Dòng tiêu đề nhóm: trong mạng lớn này có 2 route với 2 subnet mask khác nhau (/30 và /32) |
+
+Mỗi cổng đang hoạt động tạo ra một cặp route `C` + `L`. R1 có 2 cổng hoạt động nên có 2 cặp.
+
+**Nhận xét:** bảng định tuyến của R1 chỉ có các mạng nối trực tiếp (`10.0.0.0/30`, `192.168.1.0/24`), **không có `192.168.2.0/24`**. Router chỉ tự biết các mạng nối trực tiếp với nó. Mạng LAN 2 nằm sau R2 nên R1 không thể tự biết, cần được chỉ đường bằng static route (hoặc học qua giao thức định tuyến động).
+
+#### Bước 6: Cấu hình static route trên R1
+
+```
+R1# configure terminal
+R1(config)# ip route 192.168.2.0 255.255.255.0 10.0.0.2
+R1(config)# end
+R1# write memory
+```
+
+Cú pháp: `ip route <mạng đích> <subnet mask> <next-hop>`
+
+Lệnh trên nghĩa là: *muốn tới mạng 192.168.2.0/24 thì gửi gói tin cho 10.0.0.2 (R2)*.
+
+**Bảng định tuyến của R1 sau khi thêm static route:**
+
+```
+R1# show ip route
+...
+Gateway of last resort is not set
+
+     10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks
+C       10.0.0.0/30 is directly connected, GigabitEthernet0/0/1
+L       10.0.0.1/32 is directly connected, GigabitEthernet0/0/1
+     192.168.1.0/24 is variably subnetted, 2 subnets, 2 masks
+C       192.168.1.0/24 is directly connected, GigabitEthernet0/0/0
+L       192.168.1.1/32 is directly connected, GigabitEthernet0/0/0
+S    192.168.2.0/24 [1/0] via 10.0.0.2
+```
+
+![Bảng định tuyến R1 sau khi có static route](images/lab2-r1-route-after.png)
+
+Dòng mới `S 192.168.2.0/24 [1/0] via 10.0.0.2`:
+
+| Thành phần | Ý nghĩa |
+|---|---|
+| `S` | Route tĩnh |
+| `192.168.2.0/24` | Mạng đích (LAN 2) |
+| `[1/0]` | [Administrative Distance / Metric]. **AD** là độ tin cậy của nguồn route, càng nhỏ càng được ưu tiên (connected = 0, static = 1, OSPF = 110, RIP = 120). **Metric** là chi phí đường đi |
+| `via 10.0.0.2` | **Next-hop**: địa chỉ router kế tiếp sẽ nhận gói tin |
+
+Router tự xác định cổng ra: next-hop `10.0.0.2` thuộc mạng `10.0.0.0/30` nối trực tiếp với cổng G0/0/1, nên gói tin tới LAN 2 sẽ đi ra cổng G0/0/1.
+
+#### Bước 7: Kiểm tra khi mới có route một chiều
+
+Ping lại từ PC0 khi **chỉ R1** có static route:
+
+```
+C:\> ping 192.168.2.10
+
+Request timed out.
+Request timed out.
+Request timed out.
+Request timed out.
+
+Ping statistics for 192.168.2.10:
+    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),
+```
+
+![Ping khi mới có route một chiều](images/lab2-ping-truoc-sau.png)
+
+Kết quả vẫn thất bại nhưng **thông báo lỗi đã khác**:
+
+- **Chiều đi** đã thông: R1 có route nên chuyển gói tin sang R2, R2 chuyển tới PC2 (LAN 2 nối trực tiếp với R2). PC2 nhận được gói ICMP Echo Request.
+- **Chiều về** chưa thông: PC2 gửi Echo Reply về `192.168.1.10`, gói tới R2 nhưng **R2 chưa có route tới 192.168.1.0/24** nên bị bỏ. PC0 không nhận được phản hồi nào nên báo *Request timed out*.
+
+**So sánh hai kiểu lỗi:**
+
+| Thông báo | Gói tin dừng ở đâu | Nguyên nhân thường gặp |
+|---|---|---|
+| `Reply from <IP router>: Destination host unreachable` | Tại router có IP được ghi trong thông báo | Router đó không có route tới đích |
+| `Request timed out` | Không xác định, không có phản hồi nào quay về | Chiều về không có route, bị firewall chặn, hoặc máy đích tắt |
+
+**Kết luận:** định tuyến phải được cấu hình **cả hai chiều**, vì gói tin trả lời cũng cần được định tuyến như gói tin đi.
+
+#### Bước 8: Cấu hình static route trên R2
+
+```
+R2# configure terminal
+R2(config)# ip route 192.168.1.0 255.255.255.0 10.0.0.1
+R2(config)# end
+R2# write memory
+```
+
+**Bảng định tuyến của R2:**
+
+```
+R2# show ip route
+...
+Gateway of last resort is not set
+
+     10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks
+C       10.0.0.0/30 is directly connected, GigabitEthernet0/0/1
+L       10.0.0.2/32 is directly connected, GigabitEthernet0/0/1
+S    192.168.1.0/24 [1/0] via 10.0.0.1
+     192.168.2.0/24 is variably subnetted, 2 subnets, 2 masks
+C       192.168.2.0/24 is directly connected, GigabitEthernet0/0/0
+L       192.168.2.1/32 is directly connected, GigabitEthernet0/0/0
+```
+
+
+
+R2 đã có route `S 192.168.1.0/24 via 10.0.0.1` để gửi gói tin về LAN 1 qua R1.
+
+#### Bước 9: Kiểm tra kết quả
+
+**Ping từ PC0 tới PC2:**
+
+```
+C:\> ping 192.168.2.10
+
+Reply from 192.168.2.10: bytes=32 time<1ms TTL=126
+Reply from 192.168.2.10: bytes=32 time<1ms TTL=126
+Reply from 192.168.2.10: bytes=32 time<1ms TTL=126
+Reply from 192.168.2.10: bytes=32 time<1ms TTL=126
+
+Ping statistics for 192.168.2.10:
+    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),
+```
+
+**Xem đường đi của gói tin:**
+
+```
+C:\> tracert 192.168.2.10
+
+Tracing route to 192.168.2.10 over a maximum of 30 hops:
+
+  1   0 ms      0 ms      0 ms      192.168.1.1
+  2   0 ms      0 ms      0 ms      10.0.0.2
+  3   0 ms      0 ms      0 ms      192.168.2.10
+
+Trace complete.
+```
+
+![Ping và tracert thành công](images/lab2-ping-tracert.png)
+
+Ping thành công 4/4 gói. Tracert cho thấy gói tin đi qua 3 chặng: **R1 (192.168.1.1) → R2 (10.0.0.2) → PC2 (192.168.2.10)**, đúng với thiết kế.
+
+#### Phân tích: TTL và tracert
+
+**TTL (Time To Live)** là một trường trong header của gói IP, giới hạn số lần gói tin được đi qua router:
+
+- Máy gửi đặt giá trị TTL ban đầu: PC (Windows) đặt **128**, router Cisco đặt **255**, Linux thường đặt **64**.
+- Mỗi router chuyển tiếp gói tin sẽ **giảm TTL đi 1**. Switch hoạt động ở lớp 2 nên không thay đổi TTL.
+- Khi TTL về **0**, router bỏ gói tin và gửi về thông báo ICMP **Time Exceeded**.
+- Mục đích: **chống vòng lặp định tuyến**. Nếu cấu hình sai khiến gói tin chạy vòng giữa các router, gói tin sẽ tự bị hủy sau một số bước nhất định thay vì làm nghẽn mạng.
+
+**TTL trong các lần ping của bài lab:**
+
+| Ping từ PC0 tới | TTL nhận được | Giải thích |
+|---|---|---|
+| PC1 (192.168.1.11) | 128 | Cùng LAN, gói trả lời chỉ đi qua switch, không qua router nào |
+| R1 (192.168.1.1) | 255 | Router trả lời với TTL ban đầu 255 |
+| PC2 (192.168.2.10) | 126 | PC2 gửi với TTL 128, đi qua R2 (−1) và R1 (−1) nên còn 126 |
+
+Từ TTL nhận được có thể suy ra số router gói tin đã đi qua: 128 − 126 = **2 router**.
+
+**Tracert** hoạt động dựa trên TTL:
+
+1. Gửi gói với **TTL = 1**: tới R1 thì TTL về 0, R1 gửi lại *Time Exceeded*, nên biết chặng 1 là `192.168.1.1`.
+2. Gửi gói với **TTL = 2**: qua R1, tới R2 thì TTL về 0, R2 gửi lại *Time Exceeded*, nên biết chặng 2 là `10.0.0.2`.
+3. Gửi gói với **TTL = 3**: gói tới được PC2 và PC2 trả lời, nên chặng 3 là đích `192.168.2.10`.
+#### Kết luận Lab 2
+
+- Router chỉ tự biết các mạng **nối trực tiếp** (route `C`). Muốn tới mạng nằm sau router khác thì phải có route chỉ đường.
+- Static route được cấu hình bằng lệnh `ip route <mạng đích> <mask> <next-hop>`, xuất hiện trong bảng định tuyến với ký hiệu `S` và AD = 1.
+- Định tuyến phải được cấu hình **hai chiều**. Thiếu chiều về thì gói tin vẫn tới đích nhưng phản hồi không quay lại được.
+- Thông báo lỗi của `ping` cho biết gói tin dừng ở đâu: *Destination host unreachable* (router không có route) khác với *Request timed out* (không có phản hồi).
+- `tracert` và TTL giúp xác định đường đi và số router mà gói tin đi qua.
+
+**Ưu và nhược điểm của static route:**
+
+| Ưu điểm | Nhược điểm |
+|---|---|
+| Đơn giản, dễ cấu hình với mạng nhỏ | Phải cấu hình tay trên từng router, mạng lớn rất tốn công |
+| Không tốn tài nguyên CPU, băng thông để trao đổi thông tin định tuyến | Không tự thích nghi: khi một đường bị đứt, route không tự chuyển sang đường khác |
+| Bảo mật hơn, không quảng bá thông tin mạng ra ngoài | Dễ sai sót khi mạng thay đổi |
+
+Với mạng lớn, người ta dùng **định tuyến động** (OSPF, EIGRP, BGP…) để router tự trao đổi và cập nhật bảng định tuyến.
