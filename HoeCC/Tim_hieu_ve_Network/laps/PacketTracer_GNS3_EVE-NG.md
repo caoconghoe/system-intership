@@ -9,7 +9,7 @@
 - [2. Cisco Packet Tracer](#2-cisco-packet-tracer)
   - [2.1 Cài đặt](#21-cài-đặt)
   - [2.2 Lab 1: LAN cơ bản (2 PC – Switch – Router)](#22-lab-1-lan-cơ-bản-2-pc--switch--router)
-
+  - [2.3 Lab 2: Định tuyến tĩnh (static route) giữa 2 mạng LAN](#23-lab-2-định-tuyến-tĩnh-static-route-giữa-2-mạng-lan)
 ---
 
 ## 1. Tổng quan
