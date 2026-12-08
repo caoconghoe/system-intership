@@ -14,10 +14,7 @@
   - [4.1 Các tùy chọn cơ bản](#41-các-tùy-chọn-cơ-bản)
   - [4.2 Bài 5: Bắt ICMP](#42-bài-5-bắt-icmp)
   - [4.3 Bài 6: DNS, TCP và HTTP](#43-bài-6-dns-tcp-và-http)
-- [5. Kết hợp tcpdump và Wireshark](#5-kết-hợp-tcpdump-và-wireshark)
-  - [5.1 Bài 7: Lưu file pcap và phân tích bằng Wireshark](#51-bài-7-lưu-file-pcap-và-phân-tích-bằng-wireshark)
-- [6. Lỗi gặp phải và cách xử lý](#6-lỗi-gặp-phải-và-cách-xử-lý)
-- [7. Kết luận](#7-kết-luận)
+- [5. Kết luận](#5-kết-luận)
 
 ---
 
@@ -491,7 +488,7 @@ sudo tcpdump -i ens33 -n -A port 80
 
 ---
 
-## 7. Kết luận
+## 5. Kết luận
 
 - **Wireshark** giúp quan sát và phân tích chi tiết gói tin theo từng lớp của mô hình TCP/IP thông qua giao diện đồ họa, bộ lọc và tính năng Follow Stream.
 - **tcpdump** bắt gói bằng dòng lệnh, phù hợp với server Linux không có giao diện. Kết quả hiển thị gọn trên một dòng mỗi gói và có thể lưu ra file `.pcap`.
